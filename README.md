@@ -30,7 +30,8 @@ Every retention contact costs money, and only some contacted customers stay. Cal
 | PR-AUC | **0.670** | 0.265 (churn rate for everyone) |
 | Churners caught | **261 of 374** (recall 0.698) | — |
 | Calibration slope (ideal 1.0) | **0.992** | — |
-| Expected value, base cost scenario | **+$15,061** | beats calling everyone and calling no one |
+| Expected value, base cost scenario (all 440 flagged customers called) | **+$15,061** | beats calling everyone and calling no one |
+| Expected value within the $15k campaign budget (top 221 called) | **+$10,987** | — |
 
 Confidence intervals, all three cost scenarios, error analysis → [ANALYSIS.md §7](ANALYSIS.md#7-final-test-set-results)
 
@@ -40,14 +41,15 @@ Confidence intervals, all three cost scenarios, error analysis → [ANALYSIS.md 
 
 - **Contract type and tenure dominate** — together over a third of the model's signal (SHAP). Short-tenure, month-to-month customers are the highest-risk group by a wide margin.
 - **Early outreach buys the most** — a customer's first few months move the risk score more than any other window.
-- **Fairness reviewed, not just measured** — disparities across protected groups track real differences in churn risk rather than proxy discrimination, and are carried into monitoring.
+- **Fairness reviewed, not just measured** — disparities across protected groups track real differences in churn risk rather than proxy discrimination, and are re-checked by a person at every promotion.
 
 ## Limitations
 
-- **Blind spot: long-tenure, annual-contract customers.** The model rarely flags them, and the root cause is a signal missing from nearly every error type — nothing in this dataset measures loyalty or satisfaction directly. A manual outreach rule and an engineered interaction feature close part of the gap; closing it fully needs new data ([business takeaways](ANALYSIS.md#business-takeaways)).
+- **Blind spot: long-tenure, annual-contract customers.** The model rarely flags them, and the root cause is a signal missing from nearly every error type — nothing in this dataset measures loyalty or satisfaction directly. A manual outreach rule can close part of the gap today and a spend × contract-length interaction feature is the next modelling fix; closing it fully needs new data ([business takeaways](ANALYSIS.md#business-takeaways)).
 - **Retention rates are assumptions, not observations.** The dataset doesn't record who was contacted or who was saved, so expected value rests on industry-benchmark retention rates — which is why EV is reported across three scenarios and a sensitivity sweep, and never gates promotion.
 - **One LTV per scenario, not per customer.** Ranking by expected value is therefore identical to ranking by churn probability; a per-customer LTV (paired with uplift modelling) is the leading next step.
-- **Static, timestamp-less dataset.** There is no live label stream, so the retraining design compares challenger vs. champion on a held-back reserve cohort as a stand-in for fresh production data ([ANALYSIS.md §9](ANALYSIS.md#9-known-limitations) #13).
+- **The best policy costs more than the assumed budget.** Calling all 440 flagged customers costs ~$29.8k against an illustrative $15k campaign budget, so batch scoring funds only the top 221. That still earns ~$11k, and the full list stays clearly profitable, so the numbers argue for a bigger budget rather than a stricter threshold.
+- **Static, timestamp-less dataset.** There is no live label stream, so the retraining design compares challenger vs. champion on a held-back reserve cohort as a stand-in for fresh production data (built, switched off until routine retraining starts) ([ANALYSIS.md §9](ANALYSIS.md#9-known-limitations) #13).
 
 Full list → [ANALYSIS.md §9](ANALYSIS.md#9-known-limitations).
 
@@ -66,7 +68,7 @@ Raw CSV
                                 └─ Serving (FastAPI + Streamlit)
 ```
 
-- **Data:** [IBM Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn) — 7,043 customers, 20 features, 26.5 % churn. Stratified split, sealed before any modelling: 5,634 dev (10×10 repeated CV for every decision) / 1,409 test (opened once).
+- **Data:** [IBM Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn) — 7,043 customers, 19 features, 26.5 % churn. Stratified split, sealed before any modelling: 5,634 dev (10×10 repeated CV for every decision) / 1,409 test (opened once).
 - **Reproducible:** the nine file-producing stages are a content-hashed DVC DAG (`dvc.yaml`); every run, model, and decision artifact is logged to MLflow.
 - **Served:** FastAPI hot-reloads the champion when its MLflow alias moves — promotion needs no redeploy. Batch scoring ranks customers by expected value and caps contacts at the team's capacity and budget. Shadow and canary rollout of a challenger are built in, off by default.
 - **Deployed:** one EC2 box behind Caddy (HTTPS), with Postgres on RDS and MLflow artifacts on S3. CI runs on every push; CD deploys over SSM, smoke-tests, and rolls back automatically on failure. CloudWatch alarms and an operational dashboard (CPU, disk, memory, status checks) are live, alongside a [Grafana Cloud dashboard](https://cyancoconut2940.grafana.net/public-dashboards/99dd1ff629714125a10e1c629364b52c) covering request-level serving metrics (public, no login required); Grafana-managed alert rules are the one piece still to wire up.
